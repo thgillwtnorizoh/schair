@@ -1,0 +1,57 @@
+osu file format v14
+
+[General]
+AudioFilename: audio.wav
+AudioLeadIn: 0
+PreviewTime: -1
+Countdown: 0
+SampleSet: Soft
+StackLeniency: 0.7
+Mode: 0
+
+[Metadata]
+Title:syncnew
+Artist:ohno audit
+Creator:probe
+Version:syncnew
+
+[Difficulty]
+HPDrainRate:2
+CircleSize:2
+OverallDifficulty:5
+ApproachRate:5
+SliderMultiplier:1.4
+SliderTickRate:1
+
+[TimingPoints]
+0,500,4,1,0,100,1,0
+
+[HitObjects]
+100,100,3000,5,0
+412,100,4250,5,0
+412,290,5500,5,0
+100,290,6750,5,0
+100,100,8000,5,0
+412,100,9250,5,0
+412,290,10500,5,0
+100,290,11750,5,0
+100,100,13000,5,0
+412,100,14250,5,0
+412,290,15500,5,0
+100,290,16750,5,0
+100,100,18000,5,0
+412,100,19250,5,0
+412,290,20500,5,0
+100,290,21750,5,0
+100,100,23000,5,0
+412,100,24250,5,0
+412,290,25500,5,0
+100,290,26750,5,0
+100,100,28000,5,0
+412,100,29250,5,0
+412,290,30500,5,0
+100,290,31750,5,0
+100,100,33000,5,0
+412,100,34250,5,0
+412,290,35500,5,0
+100,290,36750,5,0

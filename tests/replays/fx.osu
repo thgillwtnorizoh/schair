@@ -1,0 +1,36 @@
+osu file format v14
+
+[General]
+AudioFilename: audio.wav
+AudioLeadIn: 0
+PreviewTime: -1
+Mode: 0
+StackLeniency: 0.7
+Countdown: 0
+
+[Metadata]
+Title:ohno audit effects
+Artist:probe
+Creator:probe
+Version:FX AR5
+
+[Difficulty]
+HPDrainRate:0
+CircleSize:4
+OverallDifficulty:5
+ApproachRate:5
+SliderMultiplier:1.4
+SliderTickRate:2
+
+[Events]
+
+[TimingPoints]
+0,500,4,2,0,60,1,0
+
+[HitObjects]
+128,96,3000,5,0,0:0:0:0:
+384,96,5000,1,0,0:0:0:0:
+64,288,7000,2,0,L|344:288,1,280
+256,192,10000,12,0,13000,0:0:0:0:
+256,192,15000,5,0,0:0:0:0:
+128,96,17000,1,0,0:0:0:0:

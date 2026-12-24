@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- lazer only loads files named osu.Game.Rulesets.*.dll -->
+    <AssemblyName>osu.Game.Rulesets.Schair</AssemblyName>
+    <RootNamespace>Ohno.Ruleset</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ppy.osu.Game" Version="[2026.1204.0]" />
+    <!-- Built in, not referenced: lazer loads nothing else from its rulesets folder, so everything must be in one file. -->
+    <Compile Include="..\Core\**\*.cs" LinkBase="Core" />
+    <Compile Include="..\Pictures\*.cs" LinkBase="Pictures" />
+    <Compile Include="..\Sounds\*.cs" LinkBase="Sounds" />
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\Shared\Shaders\sh_*" LogicalName="ohno.Shaders.%(Filename)%(Extension)" />
+    <!-- The names are where lazer's DllResourceStore looks for "Resources/...". -->
+    <EmbeddedResource Include="..\..\assets\RulesetSchair256.png" LogicalName="$(AssemblyName).Resources.Textures.Icon.png" />
+    <EmbeddedResource Include="..\..\assets\ruleset-select-schair.wav" LogicalName="$(AssemblyName).Resources.Samples.UI.ruleset-select-schair.wav" />
+  </ItemGroup>
+</Project>

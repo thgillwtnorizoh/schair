@@ -1,0 +1,6 @@
+<Project>
+  <!-- Debug builds run optimised as well: the loops over the points of a giant slider take 3 to 8 times as long otherwise. -->
+  <PropertyGroup>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+</Project>

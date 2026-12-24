@@ -16,11 +16,19 @@ public partial class OhnoScoreProcessor(OhnoRuleset ruleset) : ScoreProcessor(ru
 
     public void Follow(PlaySession session)
     {
-        if (played != session) { played = session; windows = new StableWindows(session.Map); final = null; }
+        if (played != session)
+        {
+            if (final != null) Accuracy.Value = accuracyOf(session.Ledger); // a replay went back to before the failure
+            played = session; windows = new StableWindows(session.Map); final = null;
+        }
         if (final != null) { refresh(); return; }
         Follow(session.Ledger, ScoreModes.MostCombo(session), session.Objects.Count);
-        if (session.Failed && ledger is { } l) final = new(standard, TotalScore.Value, Math.Max(0, l.Score), l.CurrentCombo, l.MaximumCombo, l.N300, l.N100, l.N50, l.NMiss, l.AccuracyFraction);
+        if (session.Failed && ledger is { } l) final = new(standard, TotalScore.Value, Math.Max(0, l.Score), l.CurrentCombo, l.MaximumCombo, l.N300, l.N100, l.N50, l.NMiss, accuracyOf(l));
+        if (final != null) refresh();
     }
+
+    // Stable's own is a float: 64 % is a little less there, and lazer, which rounds down, would show 63.99 %.
+    private static double accuracyOf(ScoreLedger l) => l.TotalWholeResults <= 0 ? 1 : l.WeightedHitTotal / (300.0 * l.TotalWholeResults);
 
     private void refresh()
     {
@@ -28,6 +36,7 @@ public partial class OhnoScoreProcessor(OhnoRuleset ruleset) : ScoreProcessor(ru
         {
             TotalScoreWithoutMods.Value = standard = f.Standard; TotalScore.Value = f.Shown;
             Combo.Value = f.Combo; HighestCombo.Value = f.Highest;
+            Accuracy.Value = f.Accuracy; // lazer leaves out the results that came with the failure
         }
         else if (ledger != null) Follow(ledger, mostCombo, notes);
     }
@@ -70,7 +79,6 @@ public partial class OhnoScoreProcessor(OhnoRuleset ruleset) : ScoreProcessor(ru
         if (ledger != null) score.LegacyTotalScore = final?.Stable ?? Math.Max(0, ledger.Score);
         if (final is { } f)
         {
-            // lazer leaves out the results that came with the failure.
             score.Statistics[HitResult.Great] = f.Great; score.Statistics[HitResult.Ok] = f.Ok; score.Statistics[HitResult.Meh] = f.Meh; score.Statistics[HitResult.Miss] = f.Miss;
             score.Accuracy = f.Accuracy;
             SavedReplay.Attach(score);

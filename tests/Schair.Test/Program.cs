@@ -394,7 +394,7 @@ public partial class TestGame(string folder, int[] times, string? pictures, stri
                 var stack = new OsuScreenStack { RelativeSizeAxes = Axes.Both };
                 // OHNO_LIVE: a recorded play is typed and moved in as real keys and mouse, at the song's own speed.
                 if (LiveInput.File is { } live) Add(input = new LiveInput(live) { UseParentInput = false, Child = stack }); else Add(stack);
-                screens = stack; if (LeakTest.Asked != null) leak = new LeakTest(say);
+                screens = stack; if (LeakTest.Asked != null) { leak = new LeakTest(say, () => Host.IsActive.Value); Host.MaximumInactiveHz = 1000; } // else a window behind others gets 60 updates/s, with any mod
                 // OHNO_IMPORT=<file.osr>: schair imports this replay and it is watched; the result should be what the file's header says.
                 if (Environment.GetEnvironmentVariable("OHNO_IMPORT") is { Length: > 0 } replay)
                 {
@@ -473,6 +473,7 @@ public partial class TestGame(string folder, int[] times, string? pictures, stri
             bool over = input.Play(player, times[^1]);
             if (pictures != null && !saving && step < times.Length - 1 && now <= player.Clocked) { step++; shoot((int)player.Clocked); }
             if (!over || saving) return;
+            if (pictures != null && !endShown) { if ((overFor += Time.Elapsed) > 1200) { endShown = true; shoot((int)player.Clocked); } return; } // the counters have come to rest
             say($"live input ended at {player.Clocked:0}, lazer failed the play: {player.GameplayState.HasFailed}");
             step = times.Length; return;
         }
@@ -503,6 +504,7 @@ public partial class TestGame(string folder, int[] times, string? pictures, stri
     // OHNO_KEEP=1 with OHNO_END=1: the play is stored as lazer stores it, its replay is read back from the database and watched.
     // OHNO_KEEP=broken damages the stored file first. True while there is more to do.
     private static readonly string? keepAsked = Environment.GetEnvironmentVariable("OHNO_KEEP"); private static readonly bool keepTest = keepAsked is { Length: > 0 };
+    private double overFor; private bool endShown;
     private string? firstResults; private double askedAt = -1; private bool imported;
     private bool keep()
     {

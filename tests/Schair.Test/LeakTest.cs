@@ -4,7 +4,7 @@ using osu.Framework.Screens;
 
 // OHNO_PLAYS=<plays>,<seconds each>: enters and leaves the same map several times. lazer switches .NET to LowLatency during a
 // play, so this does too. After each play everything unused is cleaned up; what of the old play is still there is a leak.
-public class LeakTest(Action<string> say)
+public class LeakTest(Action<string> say, Func<bool> inFront)
 {
     public static readonly int[]? Asked = Environment.GetEnvironmentVariable("OHNO_PLAYS")?.Split(',').Select(int.Parse).ToArray();
     private readonly List<(string Name, WeakReference Thing)> seen = [];
@@ -33,7 +33,7 @@ public class LeakTest(Action<string> say)
             foreach (var k in now.OrderByDescending(k => k.Value).Take(7)) say($"      {k.Value,6} MBtick {k.Key}");
         }
     }
-    private int play, second, frames; private long made; private bool left; private GCLatencyMode before;
+    private int play, second, frames, front; private long made; private bool left; private GCLatencyMode before;
 
     // True while the game should go on. "next" enters the map again.
     public bool Update(ref TestPlayer? player, Action next)
@@ -44,10 +44,10 @@ public class LeakTest(Action<string> say)
             if (!clock.IsRunning)
             {
                 before = GCSettings.LatencyMode; GCSettings.LatencyMode = GCLatencyMode.LowLatency; GC.Collect(0);
-                clock.Restart(); second = 0; frames = 0; back = 0; nextBack = 2; say($"play {play + 1} entered: {used()}"); made = GC.GetTotalAllocatedBytes(); play++;
+                clock.Restart(); second = 0; frames = 0; front = 0; back = 0; nextBack = 2; say($"play {play + 1} entered: {used()}"); made = GC.GetTotalAllocatedBytes(); play++;
                 seen.Add(("Player", new(player))); seen.Add(("SceneView", new(view))); seen.Add(("Scene", new(view.Scene))); seen.Add(("Play", new(view.Play)));
             }
-            frames++;
+            frames++; if (inFront()) front++;
             if (rewinds == 0 && clock.Elapsed.TotalSeconds >= second + 10) { second += 10; say($"  {second} s: {used()}, at {player.Clocked:0}{sizes()}"); told?.Tell(say); }
             if (back < rewinds)
             {
@@ -58,7 +58,7 @@ public class LeakTest(Action<string> say)
             if (clock.Elapsed.TotalSeconds < Math.Max(Asked![1], nextBack)) return true;
             if (rewinds > 0) say($"  rewind {back}: {used()}");
             double s = clock.Elapsed.TotalSeconds; long all = GC.GetTotalAllocatedBytes() - made;
-            say($"play {play}: {frames / s:0} updates/s, {all / 1e6 / s:0.0} MB made per second, {all / 1e3 / frames:0.0} KB per update, heap {GC.GetTotalMemory(false) / 1e6:0} MB, clean-ups so far {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");
+            say($"play {play}: {frames / s:0} updates/s (window in front {100 * front / frames} %), {all / 1e6 / s:0.0} MB made per second, {all / 1e3 / frames:0.0} KB per update, heap {GC.GetTotalMemory(false) / 1e6:0} MB, clean-ups so far {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");
             GCSettings.LatencyMode = before; player.ValidForResume = false; player.Exit(); player = null; left = true; clock.Restart(); return true;
         }
         if (clock.Elapsed.TotalSeconds < 3) return true;

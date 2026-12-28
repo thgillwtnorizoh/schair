@@ -24,22 +24,29 @@ public sealed class Shuffle
         for (int i = 1; i < order.Length; i++) yield return order[(at + i) % order.Length];
     }
 
-    // The seed as typed: a number counts as itself, other text is turned into one, and nothing means a new one by chance.
-    private static Tuple<string, int> last = new("", Random.Shared.Next());
-    public static int Seed(string? text)
+    public bool Has(string name) => places.ContainsKey(name);
+
+    // The same for a name that is not in the list: it gets a fixed place in the circle.
+    public IEnumerable<string> ForAny(string name)
     {
-        var known = last; text ??= "";
-        if (known.Item1 == text) return known.Item2;
-        int number;
-        if (text.Length == 0) number = Random.Shared.Next();
-        else if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number))
-        {
-            uint hash = 2166136261;
-            foreach (char c in text) hash = unchecked((hash ^ c) * 16777619);
-            number = (int)(hash & int.MaxValue);
-        }
-        last = new(text, number);
-        return number;
+        if (places.ContainsKey(name)) return For(name);
+        int at = order.Length == 0 ? 0 : (int)(hash(name.ToLowerInvariant()) % (uint)order.Length);
+        return order.Skip(at).Concat(order.Take(at));
+    }
+
+    private static uint hash(string text)
+    {
+        uint hash = 2166136261;
+        foreach (char c in text) hash = unchecked((hash ^ c) * 16777619);
+        return hash;
+    }
+
+    // The seed as typed: a number counts as itself, other text is turned into one, and nothing means the number
+    // that this play drew by chance.
+    public static int Seed(string? text, int chance)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return chance;
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int number) ? number : (int)(hash(text) & int.MaxValue);
     }
 
     // Another number than the one there now.

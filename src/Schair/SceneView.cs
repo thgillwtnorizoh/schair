@@ -87,6 +87,7 @@ public partial class SceneView(CoreMap map, osu.Game.Beatmaps.BeatmapInfo info, 
     private readonly Bindable<Colour4> cursorColour = new(Colour4.White), trailColour = new(Colour4.White);
     private readonly Bindable<Ohno.Game.Play.RainbowStyle> rainbow = new(); private readonly Bindable<float> rainbowSpeed = new(1);
     private readonly Bindable<bool> randomPictures = new(), randomSounds = new(); private readonly Bindable<string> seed = new("");
+    private readonly int chance = Random.Shared.Next(); // the seed of this play when none is typed
     private string typed = ""; private double typedAt; // a seed counts once nothing was typed for a moment, so that not every letter makes a new look
     private Motion? swirling; // the mods that move or resize notes
     [Resolved] private GameHost host { get; set; } = null!;
@@ -148,7 +149,7 @@ public partial class SceneView(CoreMap map, osu.Game.Beatmaps.BeatmapInfo info, 
         public override int GetHashCode() => Id.GetHashCode();
     }
     private Options wanted => new(current.Value, current.Value.ID, lighting.Value, mapPictures.Value, mapColours.Value, mapSounds.Value, cursorSize.Value, (snakingIn.Value, snakingOut.Value, animations.Value),
-        (randomPictures.Value ? Shuffle.Seed(typed) : null, randomSounds.Value ? Shuffle.Seed(typed) : null));
+        (randomPictures.Value ? Shuffle.Seed(typed, chance) : null, randomSounds.Value ? Shuffle.Seed(typed, chance) : null));
     private Options? built;
 
     private sealed class Look
@@ -171,6 +172,8 @@ public partial class SceneView(CoreMap map, osu.Game.Beatmaps.BeatmapInfo info, 
 
     /// <summary>The map's beats as lazer reads them: Synesthesia colours the notes by them.</summary>
     public osu.Game.Beatmaps.ControlPoints.ControlPointInfo? Timing;
+    public PlayScreenLook? Around; // what lazer's own displays around the scene wear
+    [Resolved(CanBeNull = true)] private ISkinSource? skinsAround { get; set; }
     private static readonly osu.Game.Graphics.OsuColour palette = new();
     private Rgb byRhythm(int start)
     {
@@ -206,6 +209,10 @@ public partial class SceneView(CoreMap map, osu.Game.Beatmaps.BeatmapInfo info, 
         pictures.Clear();
         built = look.Options; skin = look.Skin; if (!skins.Contains(skin)) skins.Add(skin);
         cursor = look.Cursor; smoke = look.Smoke; sounds = look.Sounds; Scene = look.Scene; swirling = look.Swirling; bubbles = look.Bubbles; popping = bubbles != null && wow ? Bubbles.Perfect(look.Scene) : null; light = look.Light; script = look.Script;
+        var o = look.Options;
+        // The first look is there before lazer loads its displays. Later ones have to be told: one of the skins calls, and everything on the screen looks again.
+        if (Around?.Wear(graphics, audio, look.Skin, look.Sounds, (o.Id, o.Pictures, o.Random)) == true)
+            Schedule(() => { foreach (var s in skinsAround?.AllSources.OfType<PlayScreenSkin>().ToArray() ?? []) if (s.Refresh()) break; });
     }
 
     // The scene only runs forward, so going back or another window shape starts a new one.
@@ -254,6 +261,7 @@ public partial class SceneView(CoreMap map, osu.Game.Beatmaps.BeatmapInfo info, 
                 stage(look, size); long staged = clock.ElapsedMilliseconds;
                 if (told != null) look.Told = told.TellTo(look.Scene, 0, ref look.ShownAt, token);
                 else for (int t = Math.Min(0, Volatile.Read(ref time)); t < Volatile.Read(ref time) && !token.IsCancellationRequested; t += 16) look.Script!.AdvanceTo(t);
+                Around?.Prepare(graphics, look.Skin, token);
                 osu.Framework.Logging.Logger.Log($"schair: new skin ready after {clock.ElapsedMilliseconds} ms, {dressed} of them for its files, {staged - dressed} for the notes");
                 return look;
             }
@@ -494,7 +502,7 @@ public partial class SceneView(CoreMap map, osu.Game.Beatmaps.BeatmapInfo info, 
     {
         base.Dispose(isDisposing);
         if (Interlocked.Exchange(ref counted, 0) == 1) Interlocked.Decrement(ref Housekeeper.Playing);
-        drop(); sounds?.Dispose(); sounds = null;
+        drop(); sounds?.Dispose(); sounds = null; Around?.Dispose();
         // The draw thread may still be using them.
         graphics?.ScheduleDisposal(v =>
         {

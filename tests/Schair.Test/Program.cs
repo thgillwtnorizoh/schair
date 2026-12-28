@@ -371,8 +371,11 @@ public partial class TestGame(string folder, int[] times, string? pictures, stri
             var playable = working.GetPlayableBeatmap(info);
             say($"ohno ruleset: {playable.HitObjects.Count} objects before the play, {clock.ElapsedMilliseconds} ms");
             var look = skin == null ? null : await SkinManager.Import(new ImportTask(skin));
+            // OHNO_OSK=<file.osk>: a skin of a player, imported as lazer does it
+            var osk = Environment.GetEnvironmentVariable("OHNO_OSK") is { Length: > 0 } packed ? SkinManager.Import(new osu.Game.Database.ImportTask(packed)).GetAwaiter().GetResult() : null;
             Schedule(() =>
             {
+                if (osk != null) SkinManager.CurrentSkinInfo.Value = osk;
                 if (look != null) SkinManager.CurrentSkinInfo.Value = look;
                 // OHNO_SKIN=Argon, ArgonPro, Triangles, Retro, DefaultLegacy: one of lazer's own skins
                 if (Environment.GetEnvironmentVariable("OHNO_SKIN") is { Length: > 0 } own && SkinManager.Query(s => s.InstantiationInfo.Contains("." + own + "Skin,")) is { } builtIn) SkinManager.CurrentSkinInfo.Value = builtIn;
@@ -435,6 +438,15 @@ public partial class TestGame(string folder, int[] times, string? pictures, stri
                         Child = scroll = new osu.Framework.Graphics.Containers.BasicScrollContainer { RelativeSizeAxes = Axes.Both, Child = info.CreateInstance().CreateSettings() },
                     } });
                     Scheduler.AddDelayed(() => scroll.ScrollToEnd(false), 1500);
+                    // The seed is typed and rolled as a player does it.
+                    Scheduler.AddDelayed(() =>
+                    {
+                        string seed() => ((OhnoConfig)Dependencies.Get<osu.Game.Rulesets.IRulesetConfigCache>().GetConfigFor(new OhnoRuleset())!).Get<string>(OhnoSetting.RandomSeed);
+                        var box = osu.Framework.Testing.TestingExtensions.ChildrenOfType<osu.Game.Graphics.UserInterfaceV2.FormTextBox>(scroll).Single();
+                        osu.Framework.Testing.TestingExtensions.ChildrenOfType<osu.Framework.Graphics.UserInterface.TextBox>(box).Single().Text = "typed"; string first = seed();
+                        osu.Framework.Testing.TestingExtensions.ChildrenOfType<osu.Framework.Graphics.UserInterface.Button>(scroll).Last(b => b is osu.Game.Overlays.Settings.SettingsButtonV2).TriggerClick();
+                        say($"seed typed: {first}, rolled: {seed()}, the box shows {box.Current.Value}");
+                    }, 2000);
                     Scheduler.AddDelayed(() => shoot(0), 3000); Scheduler.AddDelayed(() => { stopping = Done = true; Exit(); }, 4500);
                 }
                 else stack.Push(player = new TestPlayer());
@@ -487,7 +499,7 @@ public partial class TestGame(string folder, int[] times, string? pictures, stri
         if (saving && input == null || player?.View is not { Scene: not null } bodies || player.LoadState < LoadState.Loaded) return;
         if (!told) { told = true; say($"renderer {Host.Renderer.GetType().Name}, notes in the scene: {bodies.Scene!.Objects.Count}, notes lazer will judge: {player.Notes}"); }
         if (step >= times.Length) { sayHits(); say("lazer shows: " + player.Results); say($"judged so far: {player.Judged}, score {player.Score}, longest picture {bodies.Longest:0} ms"); say($"slowest body: {SliderBodyPainter.Slowest}"); say($"pictures over 12 ms: {bodies.Slow.Count}; " + string.Join(" | ", bodies.Slow.OrderByDescending(x => x.All).Take(10).Select(x => $"t={x.Time} all={x.All:0} bodies={x.Bodies:0} warm={x.Warm:0}"))); Done = true; Exit(); return; }
-        if (toEnd) { if (stopping) return; input?.Play(player, int.MaxValue); if (player.RunToEnd(say) && !(keepTest ? keep() : false)) { stopping = Done = true; Exit(); } return; }
+        if (toEnd) { if (stopping) return; input?.Play(player, int.MaxValue); if (player.RunToEnd(say) && !(keepTest ? keep() : again && playAgain())) { stopping = Done = true; Exit(); } return; }
         int now = times[step];
         if (input != null)
         {
@@ -526,6 +538,14 @@ public partial class TestGame(string folder, int[] times, string? pictures, stri
     // OHNO_KEEP=1 with OHNO_END=1: the play is stored as lazer stores it, its replay is read back from the database and watched.
     // OHNO_KEEP=broken damages the stored file first. True while there is more to do.
     private static readonly string? keepAsked = Environment.GetEnvironmentVariable("OHNO_KEEP"); private static readonly bool keepTest = keepAsked is { Length: > 0 };
+    // OHNO_AGAIN=1 with OHNO_END=1: the map is played a second time in the same start of the program.
+    private static bool again = Environment.GetEnvironmentVariable("OHNO_AGAIN") == "1";
+    private bool playAgain()
+    {
+        again = endShown = told = false; overFor = waited = 0; say("PLAY AGAIN"); Ohno.Game.Audio.GameSamples.Heard?.Invoke("play again");
+        player!.Exit(); screens!.Push(player = new TestPlayer()); return true;
+    }
+
     private double overFor; private bool endShown;
     private string? firstResults; private double askedAt = -1; private bool imported;
     private bool keep()

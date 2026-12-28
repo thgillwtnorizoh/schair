@@ -50,6 +50,9 @@ public partial class OhnoRuleset : osu.Game.Rulesets.Ruleset
         (beatmap as OhnoBeatmap)?.ReadOriginal(StableMods.Of(mods), StableMods.MirrorOf(mods), StableMods.ChangeOf(mods));
         return new DrawableOhnoRuleset(this, beatmap, mods);
     }
+    // lazer makes one ruleset for each play and asks it here for every skin that the play screen uses.
+    public PlayScreenLook Look { get; } = new();
+    public override osu.Game.Skinning.ISkinTransformer? CreateSkinTransformer(osu.Game.Skinning.ISkin skin, IBeatmap beatmap) => new PlayScreenSkin(skin, Look);
     public override IRulesetConfigManager CreateConfig(SettingsStore? settings) => new OhnoConfig(settings, RulesetInfo);
     public override RulesetSettingsSubsection CreateSettings() => new OhnoSettings(this);
     public override IBeatmapConverter CreateBeatmapConverter(IBeatmap beatmap) => new OhnoConverter(beatmap, this);
@@ -196,7 +199,7 @@ public partial class DrawableOhnoRuleset(OhnoRuleset ruleset, IBeatmap beatmap, 
 
     protected override Playfield CreatePlayfield()
     {
-        return new OhnoPlayfield((Beatmap as OhnoBeatmap)?.Original, Beatmap.BeatmapInfo, Mods, () => (Audio as osu.Framework.Audio.IAggregateAudioAdjustment)?.AggregateVolume.Value ?? 1) { Timing = Beatmap.ControlPointInfo };
+        return new OhnoPlayfield((Beatmap as OhnoBeatmap)?.Original, Beatmap.BeatmapInfo, Mods, () => (Audio as osu.Framework.Audio.IAggregateAudioAdjustment)?.AggregateVolume.Value ?? 1) { Timing = Beatmap.ControlPointInfo, Look = ruleset.Look };
     }
     public override DrawableHitObject<OhnoHitObject> CreateDrawableRepresentation(OhnoHitObject h) => new SilentHit(h, wow, () => (Playfield as OhnoPlayfield)?.View);
     [Resolved(CanBeNull = true)] private osu.Game.Database.RealmAccess? realm { get; set; }
@@ -279,6 +282,7 @@ public partial class OhnoPlayfield(CoreMap? map, BeatmapInfo info, IReadOnlyList
 {
     public SceneView? View { get; private set; }
     public osu.Game.Beatmaps.ControlPoints.ControlPointInfo? Timing;
+    public PlayScreenLook? Look;
     public Replay? Replay; // watched instead of playing
 
     // lazer shows its menu cursor when a ruleset has none; ours is drawn by the scene.
@@ -289,7 +293,7 @@ public partial class OhnoPlayfield(CoreMap? map, BeatmapInfo info, IReadOnlyList
     private void load()
     {
         // The scene first: its rules decide what the notes report in the same frame.
-        if (map != null) AddInternal(View = new SceneView(map, info, mods, loudness, () => Replay) { RelativeSizeAxes = Axes.Both, Timing = Timing });
+        if (map != null) AddInternal(View = new SceneView(map, info, mods, loudness, () => Replay) { RelativeSizeAxes = Axes.Both, Timing = Timing, Around = Look });
         AddInternal(HitObjectContainer);
         AddInternal(border = new PlayfieldBorder { RelativeSizeAxes = Axes.None, Depth = 1 }); // behind the notes
         settings?.BindWith(OhnoSetting.PlayfieldBorder, border.PlayfieldBorderStyle);

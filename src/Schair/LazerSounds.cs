@@ -52,6 +52,7 @@ public sealed class LazerSounds : IDisposable
     }
 
     public PlaySounds Hits { get; }
+    public Func<string, IEnumerable<(string, byte[])>>? Swap { get; } // null without "Randomize sound"
     private readonly AudioManager audio;
     private readonly int comboBreak;
     private readonly Func<double> loudness; // the ruleset's own volume, which the mod Muted turns down
@@ -66,7 +67,8 @@ public sealed class LazerSounds : IDisposable
         chosen.PerformRead(s => { foreach (var f in s.Files) own.Add((f.Filename, f.File.Hash)); });
         var skin = new Files(own); var classic = new Classic(((IStorageResourceProvider)manager).Resources, BuiltInSkin.SoundFolders(chosen.PerformRead(s => s.InstantiationInfo)));
         var folder = new Files(info.BeatmapSet?.Files.Select(f => (f.Filename, f.File.Hash)).ToArray() ?? []);
-        Hits = new PlaySounds(map, folder, skin.Any ? skin : null, classic, layered, mapSounds, volume, 100, seed is { } number ? swap(skin, classic, number) : null);
+        Swap = seed is { } number ? swap(skin, classic, number) : null;
+        Hits = new PlaySounds(map, folder, skin.Any ? skin : null, classic, layered, mapSounds, volume, 100, Swap);
         if (Hits.Own.TryGetValue("combobreak", out comboBreak)) return;
         foreach (string ext in new[] { ".wav", ".mp3", ".ogg" })
             if (skin.Read("combobreak" + ext) is { } file) { comboBreak = Hits.Samples.Load(new("combobreak" + ext, file, SampleOrigin.Skin, SampleLoadMode.SkinFile)); return; }

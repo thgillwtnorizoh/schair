@@ -132,6 +132,30 @@ public sealed class LazerSkin : ISkin, IDisposable
         return picture;
     });
 
+    public bool Shuffled => shuffle != null;
+    public bool TakesPart(string name) => shuffle?.Has(name) == true;
+
+    // For lazer's own displays (PlayScreenSkin.cs): the pixels of the picture that takes this one's place, the same as in the play area.
+    // Read again, because the scene gives its pixels away to the graphics card.
+    public Picture? Replacement(string name, bool any)
+    {
+        if (shuffle == null) return null;
+        foreach (string other in any ? shuffle.ForAny(name) : shuffle.For(name))
+            if (pixels(other) is { Width: > 0, Height: > 0 } p && (BuiltIn == null || p.Width > 2)) return p;
+        return null;
+    }
+
+    // The same order as look().
+    private Picture? pixels(string name)
+    {
+        foreach (var (files, doubled) in new[] { (maps, false), (own, big) })
+            foreach (string extension in extensions)
+                for (int scale = doubled ? 2 : 1; scale >= 1; scale--)
+                    if (files.TryGetValue(name + (scale == 2 ? "@2x" : "") + extension, out string? hash) && OriginalMap.PathOf(hash) is { } path) return PictureReader.TryRead(path, out _);
+        if (BuiltIn?.Get(name) is { } made) return made.Picture;
+        return ((big ? get(name + "@2x") : null) ?? get(name) ?? get(name + "@2x")) is { } data ? PictureReader.TryRead(data, out _) : null;
+    }
+
     private SkinPicture? look(string name, int sources)
     {
         if ((sources & (int)SkinSource.Beatmap) != 0 && file(maps, name, SkinSource.Beatmap, false) is { There: true } map) return map.Picture;

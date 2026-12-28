@@ -13,7 +13,8 @@ It is an unofficial project and has nothing to do with ppy or the osu! team.
 - Auto with several cursor dances.
 - Skins, hit sounds, replays (watching, saving, exporting) and pp by lazer's own calculator.
 - "Randomize texture" and "Randomize sound": every picture or hit sound of the play is swapped for another one of the skin. The same seed
-  gives the same swap again. Lazer's own menus and score display stay as they are.
+  gives the same swap again; without a seed every play gets a new one. The health bar, score, combo and other skin pictures around the play
+  take part too. Lazer's menus stay as they are, and so does what a skin draws by code (the score display of Argon and Triangles).
 - An "Absurdity" bar in song select: how hard, or how impossible for one cursor, a map is.
 
 In the comments of the code, "the original" means osu! stable.

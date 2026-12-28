@@ -3,6 +3,7 @@ using Ohno.Pictures;
 using Ohno.Sounds;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
+using osu.Framework.Graphics;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.IO.Stores;
@@ -126,6 +127,18 @@ public sealed class PlayScreenSkin(ISkin skin, PlayScreenLook look) : SkinTransf
 
     // False when nobody listens.
     public bool Refresh() { if (SourceChanged is not { } heard) return false; heard(); return true; }
+
+    // On skins made of picture files lazer leaves the key overlay to the ruleset, and its osu! ruleset puts one at the right edge. Without one
+    // here a player has to add it in the skin layout editor, where it easily lands in the layer that all rulesets share, and osu! then shows two.
+    // Whether it is visible stays with lazer ("Always show key overlay"). A layout that the player saved for schair comes before this one.
+    public override Drawable? GetDrawableComponent(ISkinComponentLookup lookup)
+    {
+        var piece = base.GetDrawableComponent(lookup);
+        if (Skin is LegacySkin && lookup is GlobalSkinnableContainerLookup { Lookup: GlobalSkinnableContainers.MainHUDComponents, Ruleset: not null }
+            && piece is DefaultSkinComponentsContainer layer && !layer.OfType<LegacyKeyCounterDisplay>().Any())
+            layer.Add(new LegacyKeyCounterDisplay { Anchor = Anchor.CentreRight, Origin = Anchor.TopRight, Y = -40 * LegacySkin.STABLE_MAGIC_SCALE_FACTOR });
+        return piece;
+    }
 
     public override Texture? GetTexture(string name, WrapMode s, WrapMode t)
     {

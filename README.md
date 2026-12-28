@@ -15,6 +15,7 @@ It is an unofficial project and has nothing to do with ppy or the osu! team.
 - "Randomize texture" and "Randomize sound": every picture or hit sound of the play is swapped for another one of the skin. The same seed
   gives the same swap again; without a seed every play gets a new one. The health bar, score, combo and other skin pictures around the play
   take part too. Lazer's menus stay as they are, and so does what a skin draws by code (the score display of Argon and Triangles).
+- Lazer's key overlay on legacy skins, in the same place as in osu! ("Always show key overlay" in lazer's settings).
 - An "Absurdity" bar in song select: how hard, or how impossible for one cursor, a map is.
 
 In the comments of the code, "the original" means osu! stable.

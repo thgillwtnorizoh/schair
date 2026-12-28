@@ -381,6 +381,7 @@ public partial class TestGame(string folder, int[] times, string? pictures, stri
                 if (Environment.GetEnvironmentVariable("OHNO_SKIN") is { Length: > 0 } own && SkinManager.Query(s => s.InstantiationInfo.Contains("." + own + "Skin,")) is { } builtIn) SkinManager.CurrentSkinInfo.Value = builtIn;
                 say("skin: " + SkinManager.CurrentSkinInfo.Value.PerformRead(s => s.Name));
                 LocalConfig.SetValue(osu.Game.Configuration.OsuSetting.BeatmapSkins, Environment.GetEnvironmentVariable("OHNO_MAPSKIN") != "0"); // "Beatmap skins"; always set, as it stays saved
+                LocalConfig.SetValue(osu.Game.Configuration.OsuSetting.KeyOverlay, Environment.GetEnvironmentVariable("OHNO_KEYS") == "1"); // "Always show key overlay"; always set, as it stays saved
                 Beatmap.Value = working; Ruleset.Value = info;
                 // OHNO_MODS=HD,DT: mods by their short names; OHNO_STYLE: Auto's cursor dance
                 var mods = Asked.Mods(Environment.GetEnvironmentVariable("OHNO_MODS"));
@@ -498,7 +499,7 @@ public partial class TestGame(string folder, int[] times, string? pictures, stri
         if ((waited += Time.Elapsed) > (Environment.GetEnvironmentVariable("OHNO_REAL") == "1" ? 170000 : 60000)) { if (!stopping) { stopping = true; say($"gave up after 60 s: {player?.State}"); Exit(); } return; }
         if (saving && input == null || player?.View is not { Scene: not null } bodies || player.LoadState < LoadState.Loaded) return;
         if (!told) { told = true; say($"renderer {Host.Renderer.GetType().Name}, notes in the scene: {bodies.Scene!.Objects.Count}, notes lazer will judge: {player.Notes}"); }
-        if (step >= times.Length) { sayHits(); say("lazer shows: " + player.Results); say($"judged so far: {player.Judged}, score {player.Score}, longest picture {bodies.Longest:0} ms"); say($"slowest body: {SliderBodyPainter.Slowest}"); say($"pictures over 12 ms: {bodies.Slow.Count}; " + string.Join(" | ", bodies.Slow.OrderByDescending(x => x.All).Take(10).Select(x => $"t={x.Time} all={x.All:0} bodies={x.Bodies:0} warm={x.Warm:0}"))); Done = true; Exit(); return; }
+        if (step >= times.Length) { sayKeys(); sayHits(); say("lazer shows: " + player.Results); say($"judged so far: {player.Judged}, score {player.Score}, longest picture {bodies.Longest:0} ms"); say($"slowest body: {SliderBodyPainter.Slowest}"); say($"pictures over 12 ms: {bodies.Slow.Count}; " + string.Join(" | ", bodies.Slow.OrderByDescending(x => x.All).Take(10).Select(x => $"t={x.Time} all={x.All:0} bodies={x.Bodies:0} warm={x.Warm:0}"))); Done = true; Exit(); return; }
         if (toEnd) { if (stopping) return; input?.Play(player, int.MaxValue); if (player.RunToEnd(say) && !(keepTest ? keep() : again && playAgain())) { stopping = Done = true; Exit(); } return; }
         int now = times[step];
         if (input != null)
@@ -523,6 +524,16 @@ public partial class TestGame(string folder, int[] times, string? pictures, stri
     // What the hit error bar and the results screen are given: note time, error, result; "-" marks an entry without a timing.
     private void sayHits() => say("hit events: " + string.Join(" ", player!.GameplayState.ScoreProcessor.HitEvents.Select(e =>
         $"{e.HitObject.StartTime:0}:{e.TimeOffset:0}:{e.Result}{(e.HitObject.HitWindows.WindowFor(osu.Game.Rulesets.Scoring.HitResult.Miss) > 0 ? "" : "-")}")));
+
+    // Every key overlay on the play screen: its kind, place, whether it can be seen, and what it counted.
+    private void sayKeys()
+    {
+        var all = osu.Framework.Testing.TestingExtensions.ChildrenOfType<osu.Game.Screens.Play.HUD.KeyCounterDisplay>(player!).ToList();
+        say($"key overlays: {all.Count}");
+        foreach (var d in all)
+            say($"  {d.GetType().Name} {d.Anchor}/{d.Origin} {d.Position}, visible {d.Children.Count > 0 && d.Children[0].Parent!.Alpha > 0}: "
+                + string.Join(" ", osu.Framework.Testing.TestingExtensions.ChildrenOfType<osu.Game.Screens.Play.HUD.KeyCounter>(d).Select(k => $"{k.Trigger.Name}={k.CountPresses.Value}")));
+    }
 
     private void shoot(int now)
     {

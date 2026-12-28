@@ -18,6 +18,7 @@ public enum OhnoSetting
     // lazer's own osu! settings; the values they start with are stable's behaviour
     SnakingInSliders, SnakingOutSliders, HitAnimations, CursorRipples, PlayfieldBorder,
     CursorTrail, CursorTrailLength, CursorColour, CursorTrailColour, CursorRainbow, CursorRainbowSpeed, // not in stable
+    RandomizeTexture, RandomizeSound, RandomSeed,
 }
 
 public enum RenderingMethod
@@ -43,6 +44,9 @@ public class OhnoConfig(SettingsStore? settings, RulesetInfo ruleset) : RulesetC
         SetDefault(OhnoSetting.CursorTrailColour, Colour4.White);
         SetDefault(OhnoSetting.CursorRainbow, RainbowStyle.Off);
         SetDefault(OhnoSetting.CursorRainbowSpeed, 1f, 0.1f, 5f, 0.1f);
+        SetDefault(OhnoSetting.RandomizeTexture, false);
+        SetDefault(OhnoSetting.RandomizeSound, false);
+        SetDefault(OhnoSetting.RandomSeed, "");
     }
 
     // For the test program: a setting by its text, as it is stored.
@@ -89,6 +93,15 @@ public partial class OhnoSettings(OhnoRuleset ruleset) : RulesetSettingsSubsecti
             new SettingsItemV2(new FormSliderBar<float> { Caption = "Rainbow speed", Current = config.GetBindable<float>(OhnoSetting.CursorRainbowSpeed), LabelFormat = v => $"{v:0.#}x" }),
             tick(OhnoSetting.CursorRipples, RulesetSettingsStrings.CursorRipples),
             new SettingsItemV2(new FormEnumDropdown<PlayfieldBorderStyle> { Caption = RulesetSettingsStrings.PlayfieldBorderStyle, Current = config.GetBindable<PlayfieldBorderStyle>(OhnoSetting.PlayfieldBorder) }),
+            tick(OhnoSetting.RandomizeTexture, "Randomize texture", "Shuffles the skin's pictures: each one is drawn as another. Only in the play area, not in lazer's menus or score display."),
+            tick(OhnoSetting.RandomizeSound, "Randomize sound", "Shuffles the skin's hit sounds. The map's own sounds and the song stay."),
+            new SettingsItemV2(new FormTextBox
+            {
+                Caption = "Random seed",
+                HintText = "The same text or number gives the same shuffle again with the same skin. Leave it empty for a new one each time lazer starts.",
+                Current = config.GetBindable<string>(OhnoSetting.RandomSeed),
+            }),
+            new SettingsButtonV2 { Text = "Re-roll seed", Action = () => config.SetValue(OhnoSetting.RandomSeed, Shuffle.Roll(config.Get<string>(OhnoSetting.RandomSeed))) },
         ];
     }
 }

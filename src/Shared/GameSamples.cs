@@ -27,7 +27,7 @@ public sealed class SampleFolder : ISampleFiles
 
 // The sound library behind the hit sounds: at most 8 voices per sample (5 for the original's own), then the longest playing one gives way. Every
 // file passes SoundGate, because maps and skins come from strangers. Loading may happen on another thread, playing only on the game's one.
-public sealed class GameSamples : ISampleLoader, ISamplePlaybackSink, ISpinnerSampleChannels
+public sealed class GameSamples(Func<string, IEnumerable<(string Name, byte[] Bytes)>>? shuffled = null) : ISampleLoader, ISamplePlaybackSink, ISpinnerSampleChannels
 {
     private const long max_bytes = 1L << 30; // our own limit for the sounds of one map together
     private readonly ConcurrentDictionary<int, bool> loaded = []; // the value: ends with the play (slides and spins; the pause menu's loop has its own owner)
@@ -39,15 +39,21 @@ public sealed class GameSamples : ISampleLoader, ISamplePlaybackSink, ISpinnerSa
     public int Load(SampleBytes sample)
     {
         if (sample.Mode == SampleLoadMode.MapShortCreate) return 0;
-        byte[]? data = SoundGate.Check(sample.Bytes, out string? reason, hitSound: true);
+        byte[]? data = null; string? reason = null, other = null;
+        if (shuffled != null && sample.Origin != SampleOrigin.Map)
+            foreach (var (name, file) in shuffled(plain(sample.Name)))
+                if ((data = SoundGate.Check(file, out _, hitSound: true)) != null) { other = name; break; }
+        data ??= SoundGate.Check(sample.Bytes, out reason, hitSound: true);
         if (data == null) { Logger.Log($"sound refused: {sample.Name}: {reason}"); return 0; }
         if (Interlocked.Add(ref bytes, data.Length) > max_bytes) { Logger.Log($"sound skipped, too many: {sample.Name}"); return 0; }
         int handle = Bass.SampleLoad(data, 0, data.Length, sample.Origin == SampleOrigin.Default ? 5 : 8, BassFlags.SampleOverrideLongestPlaying | (sample.Loop ? BassFlags.Loop : 0));
         if (handle == 0) { Logger.Log($"sound not usable: {sample.Name}: {Bass.LastError}"); return 0; }
         loaded[handle] = sample.Loop && !sample.Name.StartsWith("pause-loop");
-        if (Heard != null) names[handle] = sample.Origin + " " + sample.Name;
+        if (Heard != null) names[handle] = sample.Origin + " " + sample.Name + (other != null ? " > " + other : "");
         return handle;
     }
+
+    private static string plain(string name) => Path.GetExtension(name).ToLowerInvariant() is ".wav" or ".mp3" or ".ogg" ? name[..^4] : name;
 
     public void Free(int handle) { if (loaded.TryRemove(handle, out _)) Bass.SampleFree(handle); }
 
@@ -87,7 +93,7 @@ public sealed class GameSamples : ISampleLoader, ISamplePlaybackSink, ISpinnerSa
     private void told(int channel, bool on)
     {
         if (Heard == null || Bass.ChannelIsActive(channel) == PlaybackState.Playing == on) return;
-        Heard($"loop {(on ? "on" : "off")} {names.GetValueOrDefault(Bass.ChannelGetInfo(channel).Sample)}");
+        if (Bass.ChannelGetInfo(channel, out var info)) Heard($"loop {(on ? "on" : "off")} {names.GetValueOrDefault(info.Sample)}"); // false: the channel has ended
     }
     public void Stop(int channel) { if (channel != 0) Bass.ChannelStop(channel); }
     public long? Length(int channel, int mode) => channel == 0 ? null : Bass.ChannelGetLength(channel, (PositionFlags)mode);
@@ -110,7 +116,7 @@ public sealed class PlaySounds : IDisposable
     public IReadOnlyDictionary<string, int> Own => own; // the map's own files for sounds called by name
     private readonly Dictionary<string, int> own = [];
     public GameSamples Samples => samples;
-    private readonly GameSamples samples = new();
+    private readonly GameSamples samples;
     private readonly CircleSampleResources resources;
     private CircleSoundPolicy policy;
     private readonly CircleSoundMap source;
@@ -126,8 +132,10 @@ public sealed class PlaySounds : IDisposable
     public PlaySounds(Beatmap map, DefaultPictures stable, string? skinFolder, bool skinSounds, bool layered, bool mapSounds, int effectVolume, int universalVolume)
         : this(map, new SampleFolder(map.CircleSounds!.Directory), skinFolder == null || !skinSounds ? null : new SampleFolder(skinFolder), new Defaults(stable), layered, mapSounds, effectVolume, universalVolume) { }
 
-    public PlaySounds(Beatmap map, ISampleFiles folder, ISampleFiles? skin, IDefaultSamples defaults, bool layered, bool mapSounds, int effectVolume, int universalVolume)
+    public PlaySounds(Beatmap map, ISampleFiles folder, ISampleFiles? skin, IDefaultSamples defaults, bool layered, bool mapSounds, int effectVolume, int universalVolume,
+        Func<string, IEnumerable<(string Name, byte[] Bytes)>>? shuffled = null)
     {
+        samples = new(shuffled);
         source = map.CircleSounds!; mods = map.Mods; EffectVolume = effectVolume * universalVolume / 100;
         resources = new(folder, skin, defaults, samples,
             new(source.Format, !mapSounds, false, true, skin != null, skin == null ? "Default" : "skin", skin != null, CultureInfo.InvariantCulture));

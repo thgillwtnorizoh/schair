@@ -86,6 +86,8 @@ public partial class SceneView(CoreMap map, osu.Game.Beatmaps.BeatmapInfo info, 
     private readonly Bindable<Ohno.Game.Play.TrailStyle> trail = new(); private readonly Bindable<float> trailLength = new(1);
     private readonly Bindable<Colour4> cursorColour = new(Colour4.White), trailColour = new(Colour4.White);
     private readonly Bindable<Ohno.Game.Play.RainbowStyle> rainbow = new(); private readonly Bindable<float> rainbowSpeed = new(1);
+    private readonly Bindable<bool> randomPictures = new(), randomSounds = new(); private readonly Bindable<string> seed = new("");
+    private string typed = ""; private double typedAt; // a seed counts once nothing was typed for a moment, so that not every letter makes a new look
     private Motion? swirling; // the mods that move or resize notes
     [Resolved] private GameHost host { get; set; } = null!;
     [Resolved] private SkinManager manager { get; set; } = null!;
@@ -112,6 +114,8 @@ public partial class SceneView(CoreMap map, osu.Game.Beatmaps.BeatmapInfo info, 
         settings?.BindWith(OhnoSetting.CursorTrail, trail); settings?.BindWith(OhnoSetting.CursorTrailLength, trailLength); settings?.BindWith(OhnoSetting.CursorRipples, ripples);
         settings?.BindWith(OhnoSetting.CursorColour, cursorColour); settings?.BindWith(OhnoSetting.CursorTrailColour, trailColour);
         settings?.BindWith(OhnoSetting.CursorRainbow, rainbow); settings?.BindWith(OhnoSetting.CursorRainbowSpeed, rainbowSpeed);
+        settings?.BindWith(OhnoSetting.RandomizeTexture, randomPictures); settings?.BindWith(OhnoSetting.RandomizeSound, randomSounds); settings?.BindWith(OhnoSetting.RandomSeed, seed);
+        typed = seed.Value; seed.BindValueChanged(_ => typedAt = wall.Elapsed.TotalMilliseconds);
         showFirst = config.Get<bool>(OsuSetting.IncreaseFirstObjectVisibility);
         lighting = config.GetBindable<bool>(OsuSetting.HitLighting);
         mapPictures = config.GetBindable<bool>(OsuSetting.BeatmapSkins); mapColours = config.GetBindable<bool>(OsuSetting.BeatmapColours);
@@ -138,12 +142,13 @@ public partial class SceneView(CoreMap map, osu.Game.Beatmaps.BeatmapInfo info, 
     private void measure() { if (host.Window != null) window = new Vector2I(host.Window.ClientSize.Width, host.Window.ClientSize.Height); }
 
     // Everything that a look depends on. Compared every frame, so a change made on the loading screen counts as well.
-    private readonly record struct Options(Live<SkinInfo> Skin, Guid Id, bool Lighting, bool Pictures, bool Colours, bool Sounds, float CursorSize, (bool SnakeIn, bool SnakeOut, bool Hits) Motion)
+    private readonly record struct Options(Live<SkinInfo> Skin, Guid Id, bool Lighting, bool Pictures, bool Colours, bool Sounds, float CursorSize, (bool SnakeIn, bool SnakeOut, bool Hits) Motion, (int? Pictures, int? Sounds) Random)
     {
-        public bool Equals(Options o) => (Id, Lighting, Pictures, Colours, Sounds, CursorSize, Motion) == (o.Id, o.Lighting, o.Pictures, o.Colours, o.Sounds, o.CursorSize, o.Motion);
+        public bool Equals(Options o) => (Id, Lighting, Pictures, Colours, Sounds, CursorSize, Motion, Random) == (o.Id, o.Lighting, o.Pictures, o.Colours, o.Sounds, o.CursorSize, o.Motion, o.Random);
         public override int GetHashCode() => Id.GetHashCode();
     }
-    private Options wanted => new(current.Value, current.Value.ID, lighting.Value, mapPictures.Value, mapColours.Value, mapSounds.Value, cursorSize.Value, (snakingIn.Value, snakingOut.Value, animations.Value));
+    private Options wanted => new(current.Value, current.Value.ID, lighting.Value, mapPictures.Value, mapColours.Value, mapSounds.Value, cursorSize.Value, (snakingIn.Value, snakingOut.Value, animations.Value),
+        (randomPictures.Value ? Shuffle.Seed(typed) : null, randomSounds.Value ? Shuffle.Seed(typed) : null));
     private Options? built;
 
     private sealed class Look
@@ -156,10 +161,10 @@ public partial class SceneView(CoreMap map, osu.Game.Beatmaps.BeatmapInfo info, 
 
     private Look dress(Options o, Vector2I size)
     {
-        var skin = new LazerSkin(graphics, manager, o.Skin, info, o.Pictures, size.Y);
+        var skin = new LazerSkin(graphics, manager, o.Skin, info, o.Pictures, size.Y, o.Random.Pictures);
         var look = new Look { Options = o, Skin = skin, Cursor = wow ? null : new CursorView(skin, o.CursorSize, false), Smoke = wow ? null : new SmokeView(skin) };
         if (map.CircleSounds != null)
-            try { look.Sounds = new LazerSounds(loudness, map, info, manager, o.Skin, audio, skin.Settings.LayeredHitSounds, o.Sounds); }
+            try { look.Sounds = new LazerSounds(loudness, map, info, manager, o.Skin, audio, skin.Settings.LayeredHitSounds, o.Sounds, o.Random.Sounds); }
             catch (Exception e) { osu.Framework.Logging.Logger.Log("schair plays without hit sounds: " + e.Message); }
         return look;
     }
@@ -273,6 +278,7 @@ public partial class SceneView(CoreMap map, osu.Game.Beatmaps.BeatmapInfo info, 
         int now = (int)Math.Clamp(Math.Floor(Time.Current), -1e9, 1e9);
         bool still = quiet?.SamplePlaybackDisabled.Value == true;
         double real = wall.Elapsed.TotalMilliseconds;
+        if (typed != seed.Value && real - typedAt > 600) typed = seed.Value;
         if (frames == null && time != int.MinValue && strange(now, real)) { sounds?.Begin(time, true); return; }
         if (real - lastUpdate > 500 && time != int.MinValue) osu.Framework.Logging.Logger.Log($"schair: no picture for {real - lastUpdate:0} ms, song time {time} -> {now}");
         lastUpdate = real;
@@ -751,8 +757,8 @@ public partial class SceneView(CoreMap map, osu.Game.Beatmaps.BeatmapInfo info, 
             source.textureShader.Bind();
             renderer.SetBlend(s.Additive ? BlendingParameters.Additive : BlendingParameters.Mixture);
             if (picture.Handle is not SkinTexture t) { renderer.DrawQuad(renderer.WhitePixel, shape, tint); return; }
-            float detail = t.Width / picture.Width; // 2 for @2x files
-            var area = new RectangleF(0, cutTop * detail, cutWidth < 0 ? t.Width : Math.Min(cutWidth * detail, t.Width), cutHeight < 0 ? t.Height : Math.Min(cutHeight * detail, t.Height));
+            float detail = t.Width / picture.Width, tall = t.Height / picture.Height; // 2 for @2x files; the two differ only for a shuffled picture
+            var area = new RectangleF(0, cutTop * tall, cutWidth < 0 ? t.Width : Math.Min(cutWidth * detail, t.Width), cutHeight < 0 ? t.Height : Math.Min(cutHeight * tall, t.Height));
             if (first > 0 || last < 1) area = new RectangleF(area.X, t.Height * first, area.Width, t.Height * (last - first));
             if (pile == 1) { renderer.DrawQuad(t.Texture, shape, tint, area); return; }
             source.textureShader.Unbind(); source.stackShader.Bind();

@@ -308,6 +308,11 @@ using var game = new TestGame(Path.GetFullPath(args[0]), args[2].Split(',').Sele
 host.Run(game);
 return game.Done ? 0 : 1;
 
+public partial class PageColours : osu.Framework.Graphics.Containers.Container
+{
+    [Cached] private readonly osu.Game.Overlays.OverlayColourProvider colours = new(osu.Game.Overlays.OverlayColourScheme.Purple);
+}
+
 public partial class TestGame(string folder, int[] times, string? pictures, string tag, bool wow, string? skin) : OsuGameBase
 {
     public bool Done { get; private set; }
@@ -420,17 +425,34 @@ public partial class TestGame(string folder, int[] times, string? pictures, stri
                     Add(new BarsScene(shown, info, say));
                     Scheduler.AddDelayed(() => shoot(0), 2500); Scheduler.AddDelayed(() => { stopping = Done = true; Exit(); }, 4000);
                 }
+                // OHNO_PAGE=1: the end of schair's settings page
+                else if (Environment.GetEnvironmentVariable("OHNO_PAGE") == "1")
+                {
+                    osu.Framework.Graphics.Containers.BasicScrollContainer scroll;
+                    Add(new osu.Game.Graphics.Cursor.OsuContextMenuContainer { RelativeSizeAxes = Axes.Y, Width = 440, Child = new PageColours
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Child = scroll = new osu.Framework.Graphics.Containers.BasicScrollContainer { RelativeSizeAxes = Axes.Both, Child = info.CreateInstance().CreateSettings() },
+                    } });
+                    Scheduler.AddDelayed(() => scroll.ScrollToEnd(false), 1500);
+                    Scheduler.AddDelayed(() => shoot(0), 3000); Scheduler.AddDelayed(() => { stopping = Done = true; Exit(); }, 4500);
+                }
                 else stack.Push(player = new TestPlayer());
             });
         }).ContinueWith(t => { if (t.Exception != null) { say(t.Exception.ToString()); Schedule(Exit); } });
     }
 
-    // OHNO_SWAP=3000:Argon,5000:Retro: the skin changes at these song times. The longest frame of the next 1.5 s is told.
+    // OHNO_SWAP=3000:Argon,5000:Retro: the skin changes at these song times. The longest frame of the next 1.5 s is told. A setting works too: 4500:RandomSeed=7.
     private readonly Queue<(int At, string Skin)> swaps = new((Environment.GetEnvironmentVariable("OHNO_SWAP") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => (int.Parse(x.Split(':')[0]), x.Split(':')[1])));
     private readonly System.Diagnostics.Stopwatch frame = new(); private double longest, since = -1, before; private string swapped = "";
 
     private void wear(string name)
     {
+        if (name.Split('=') is [var setting, var value]) // "RandomSeed=7": a setting of schair instead of a skin
+        {
+            ((OhnoConfig)Dependencies.Get<osu.Game.Rulesets.IRulesetConfigCache>().GetConfigFor(new OhnoRuleset())!).Set(Enum.Parse<OhnoSetting>(setting), value);
+            say("setting changed: " + name); return;
+        }
         SkinManager.CurrentSkinInfo.Value = SkinManager.Query(s => s.InstantiationInfo.Contains("." + name + "Skin,"))!;
         say("skin changed to " + SkinManager.CurrentSkinInfo.Value.PerformRead(s => s.Name));
     }

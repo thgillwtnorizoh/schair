@@ -30,7 +30,7 @@ public sealed class LazerSkin : ISkin, IDisposable
     private readonly ConcurrentDictionary<(string, int), SkinPicture?> found = [];
     private readonly ConcurrentDictionary<(string, string), IReadOnlyList<SkinPicture>> animations = [];
 
-    public LazerSkin(IRenderer renderer, SkinManager manager, Live<SkinInfo> chosen, BeatmapInfo info, bool mapPictures, int windowHeight)
+    public LazerSkin(IRenderer renderer, SkinManager manager, Live<SkinInfo> chosen, BeatmapInfo info, bool mapPictures, int windowHeight, int? seed = null)
     {
         store = new PictureStore(renderer);
         big = windowHeight >= 800 && renderer.MaxTextureSize > 2048;
@@ -38,7 +38,11 @@ public sealed class LazerSkin : ISkin, IDisposable
         string? type = null;
         chosen.PerformRead(s => { type = s.InstantiationInfo; foreach (var f in s.Files) own[f.Filename.Replace('\\', '/')] = f.File.Hash; });
         if (mapPictures && info.BeatmapSet != null) foreach (var f in info.BeatmapSet.Files) maps[f.Filename.Replace('\\', '/')] = f.File.Hash;
-        if ((BuiltIn = BuiltInSkin.Of(type, classic)) != null) { Settings = BuiltIn.Settings(); return; }
+        BuiltIn = BuiltInSkin.Of(type, classic);
+        if (seed is { } number)
+            shuffle = new(Shuffle.Names(classic.GetAvailableResources().Select(n => n.Replace('\\', '/')), "Skins/Legacy/", ".png")
+                .Concat(Shuffle.Names(own.Keys, "", extensions)).Concat(BuiltIn != null ? BuiltInSkin.Names : []), number);
+        if (BuiltIn != null) { Settings = BuiltIn.Settings(); return; }
         if (own.Count == 0) return;
         Settings = new SkinSettings();
         if (own.TryGetValue("skin.ini", out string? hash) && OriginalMap.PathOf(hash) is { } ini && new System.IO.FileInfo(ini).Length <= SkinSettings.MaxFileBytes)
@@ -115,13 +119,26 @@ public sealed class LazerSkin : ISkin, IDisposable
 
     private byte[]? get(string name) => classic.Get($"Skins/Legacy/{name}.png");
 
+    private readonly Shuffle? shuffle;
+
+    // With "Randomize texture" a picture keeps its name, size and place, and only what is drawn there is another one's.
     public SkinPicture? Find(string name, int sources = 7) => found.GetOrAdd((name, sources), _ =>
+    {
+        var picture = look(name, sources);
+        if (shuffle == null || picture == null) return picture;
+        foreach (string other in shuffle.For(name))
+            if (look(other, 7) is { Handle: not null, Width: > 0, Height: > 0 } target && (BuiltIn == null || target.Width > 2)) // the built-in skins' "nothing here" is 2 px
+                return picture with { Handle = target.Handle };
+        return picture;
+    });
+
+    private SkinPicture? look(string name, int sources)
     {
         if ((sources & (int)SkinSource.Beatmap) != 0 && file(maps, name, SkinSource.Beatmap, false) is { There: true } map) return map.Picture;
         if ((sources & (int)SkinSource.User) != 0 && file(own, name, SkinSource.User, big) is { There: true } mine) return mine.Picture;
         if ((sources & (int)SkinSource.User) != 0 && BuiltIn != null && made(name) is { There: true } ours) return ours.Picture;
         return (sources & (int)SkinSource.Default) != 0 ? standard(name) : null;
-    });
+    }
 
     public IReadOnlyList<SkinPicture> Animation(string name, string dash = "-") => animations.GetOrAdd((name, dash), _ =>
     {

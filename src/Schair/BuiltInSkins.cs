@@ -48,6 +48,9 @@ public sealed class BuiltInSkin
     public static BuiltInSkin? Of(string? type, IResourceStore<byte[]> resources) => KindOf(type) is var kind and not BuiltIn.None ? new(kind, resources) : null;
 
     // Where lazer looks for this skin's sounds before the common ones.
+    // The pictures that take part in "Randomize texture", besides the classic ones. A name that a skin does not have is passed over.
+    public static readonly string[] Names = [.. "hitcircle hitcircleoverlay sliderstartcircle sliderstartcircleoverlay approachcircle sliderb sliderb-spec sliderfollowcircle sliderscorepoint reversearrow followpoint cursor spinner-clear spinner-spin lz-spm lz-ring-small lz-ring-large lz-rim lz-flash lz-flash-small lz-fill lz-ticks lz-arcs lz-arcs-full lz-side lz-centre lz-centre-small lz-back lz-symbol".Split(' ')];
+
     public static string[] SoundFolders(string? type) => KindOf(type) switch
     {
         BuiltIn.Argon => ["Samples/Gameplay/Argon/"], BuiltIn.ArgonPro => ["Samples/Gameplay/ArgonPro/", "Samples/Gameplay/Argon/"], BuiltIn.Retro => ["Skins/Retro/"],

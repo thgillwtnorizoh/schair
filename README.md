@@ -33,7 +33,7 @@ spank my a
 
 here is images :D
 
-<table><tr><td align="center"><img src="table.jpg" alt="sustable"><br>osu!stable</td><td align="center"><img src="laser.jpg" alt="suslazer"><br>osu!lazer (schair)</tr></table>
+<table><tr><td align="center"><img src="assets/table.jpg" alt="sustable"><br>osu!stable</td><td align="center"><img src="assets/laser.jpg" alt="suslazer"><br>osu!lazer (schair)</tr></table>
 
 and some stupid sh
 

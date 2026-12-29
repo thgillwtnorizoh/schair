@@ -1,0 +1,50 @@
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build src/Schair/Schair.csproj -c Release
+      - run: dotnet build tests/Schair.Test -c Release
+      - name: Replay checks
+        shell: bash
+        run: sh tests/replays.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schair
+          path: src/Schair/bin/Release/net10.0/osu.Game.Rulesets.Schair.dll
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: schair
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >
+          gh release create "build-${{ github.run_number }}"
+          osu.Game.Rulesets.Schair.dll
+          --target "${{ github.sha }}"
+          --title "schair build ${{ github.run_number }}"
+          --generate-notes
